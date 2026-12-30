@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Для тебя</title>
+<meta name="claude:search" content="Анимированная открытка: после нажатия «открыть» распускается объёмный розовый цветок из букв и рассыпается на частицы. Тёмный фон, окно с кодом внизу. ASCII flower.">
+<style>
+:root{color-scheme:dark;--bg:#000;--text:#ddd;--panel:#14161d;--dim:#6b7080;--pink:#ff2e93}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;align-items:center;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#title{height:64px;padding-top:28px;font-size:18px}
+canvas{flex:1;min-height:0;width:100%;max-width:560px}
+#code{width:calc(100% - 24px);max-width:520px;height:132px;background:var(--panel);border-radius:10px;padding:10px;margin-bottom:12px;font:11px/17px ui-monospace,monospace;overflow:hidden;white-space:pre}
+#code b{color:var(--dim);font-weight:400;display:inline-block;width:26px}
+#dots{color:var(--dim);margin-bottom:4px}
+#open{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);font:18px system-ui;color:#fff;background:#2a2c33;border:0;border-radius:14px;padding:16px 56px}
+#open:focus-visible{outline:2px solid var(--pink)}
+</style>
+</head>
+<body>
+<div id="title"></div>
+<canvas id="c"></canvas>
+<div id="code"><div id="dots">● ● ●  bloom.py</div><div id="lines"></div></div>
+<button id="open">открыть 🌸</button>
+<script>
+const WORD="тебя", TITLE="для тебя:";   // поменяй на своё
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const SRC=`def petal(layer, i, u, v, bloom):
+    k, length = LAYERS[layer]
+    phi = 2 * pi * i / k + layer * 0.5
+    tilt = open_angle(layer, bloom)
+    r = length * u
+    w = sin(pi * u * 0.85) * v
+def shade(normal, light):
+    diffuse = max(0, dot(normal, light))
+    return 0.1 + 0.8 * diffuse
+for layer in LAYERS:
+    for u, v in grid(22, 17):
+        x, y, depth = project(p, yaw=t)
+        screen.put(x, y, WORD)`.split('\n');
+const LAYERS=[[7,1,1.45],[6,.8,1.1],[5,.62,.75],[4,.45,.45],[3,.28,.2]];
+let start=null,W,H;
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);
+function frame(now){
+  if(start===null)return;
+  const t=(now-start)/1000, bloom=ease((t-.5)/5), burst=Math.max(0,t-11);
+  document.getElementById('title').textContent=TITLE.slice(0,Math.floor(t*8))+(t%1<.5?'|':'');
+  const off=Math.floor(t*2)%SRC.length;
+  document.getElementById('lines').innerHTML=[0,1,2,3,4,5].map(i=>{const n=(off+i)%SRC.length;return '<b>'+(n+1)+'</b>'+SRC[n]}).join('\n');
+  const cell=6, R=Math.min(W,H)*.44, zb=new Map(), yaw=t*.35, pitch=.95;
+  LAYERS.forEach(([k,len,closedTop],L)=>{
+    const tilt=1.45+((.15+L*.27)-1.45)*bloom;   // угол лепестка над горизонтом
+    for(let i=0;i<k;i++){
+      const phi=2*Math.PI*i/k+L*.55+yaw;
+      for(let a=0;a<=22;a++)for(let b=-8;b<=8;b++){
+        const u=a/22,v=b/8;
+        const w=Math.sin(Math.PI*Math.min(u*.82+.04,1))*v*len*(.3+.3*bloom+ (L>2?.1:0));
+        const el=tilt+(u*u-.4)*.6;
+        const r=len*u*Math.cos(el)+.03, h=len*u*Math.sin(el)+v*v*.14*u;
+        const x=r*Math.cos(phi)-w*Math.sin(phi), z=r*Math.sin(phi)+w*Math.cos(phi);
+        const y2=h*Math.cos(pitch)-z*Math.sin(pitch), depth=h*Math.sin(pitch)+z*Math.cos(pitch);
+        const px=Math.round((W/2+x*R)/cell), py=Math.round((H/2-y2*R+R*.15)/cell), key=px+','+py;
+        const old=zb.get(key);
+        if(!old||depth>old.d){
+          const edge=Math.abs(v)>.8||u>.92;
+          const light=.35+.35*u+.3*Math.max(0,Math.cos(phi+2.2))-L*.02;
+          zb.set(key,{d:depth,px,py,l:light,edge,white:edge&&Math.cos(phi+2.2)>.45});
+        }
+      }
+    }
+  });
+  g.clearRect(0,0,W,H);
+  g.font='bold 7px monospace';
+  for(const p of zb.values()){
+    const seed=Math.abs(Math.sin(p.px*12.9+p.py*78.2)*43758)%1;
+    let x=p.px*cell,y=p.py*cell,alpha=Math.min(1,t);
+    if(burst>0){const a=seed*6.283,s=30+seed*110;x+=Math.cos(a)*s*burst;y+=Math.sin(a)*s*burst+20*burst*burst;alpha=Math.max(0,1-burst/2.5)}
+    g.globalAlpha=alpha;
+    g.fillStyle=p.white?'#ffe3f0':`hsl(330,100%,${Math.max(14,Math.min(70,p.l*(p.edge?80:62)))}%)`;
+    g.fillText(WORD[(p.px+p.py*3)%WORD.length],x,y);
+  }
+  g.globalAlpha=1;
+  if(t>14)start=now;   // по кругу
+  requestAnimationFrame(frame);
+}
+document.getElementById('open').onclick=e=>{e.target.hidden=true;size();start=performance.now();requestAnimationFrame(frame)};
+</script>
+</body>
+</html>
